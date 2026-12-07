@@ -49,14 +49,25 @@ app.get("/", (req, res) => {
 });
 
 // Health check tanpa koneksi database
-app.get("/api/health", (req, res) => {
-  res.json({
-    server: "running",
-    database:
-      mongoose.connection.readyState === 1
-        ? "connected"
-        : "disconnected",
-  });
+app.get("/api/health/db", async (req, res) => {
+  try {
+    await connectDB();
+
+    res.status(200).json({
+      server: "running",
+      database: "connected",
+      message: "MongoDB berhasil terhubung",
+    });
+  } catch (error) {
+    console.error("MongoDB Error:", error);
+
+    res.status(500).json({
+      server: "running",
+      database: "disconnected",
+      error: error.name,
+      message: "Gagal menghubungkan MongoDB",
+    });
+  }
 });
 
 // Database middleware untuk endpoint API
