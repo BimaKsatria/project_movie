@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
@@ -6,28 +7,53 @@ import dotenv from "dotenv";
 // Routes
 import authRoutes from "./routes/authRoutes.js";
 import contentRoutes from "./routes/contentRoutes.js";
-import reviewRoutes from "./routes/reviewRoutes.js";
-import favoriteRoutes from "./routes/favoriteRoutes.js";
-
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
 
 // Validasi environment variables
 if (!process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET belum diatur di .env");
+  throw new Error("JWT_SECRET belum diatur");
 }
 
 if (!process.env.MONGODB_URI) {
-  throw new Error("MONGODB_URI belum diatur di .env");
+  throw new Error("MONGODB_URI belum diatur");
 }
 
 // Middleware
 app.use(cors());
 app.use(express.json());
 
+// MongoDB connection cache
+let mongoConnection;
+
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (!mongoConnection) {
+    mongoConnection = mongoose
+      .connect(process.env.MONGODB_URI)
+      .catch((error) => {
+        mongoConnection = null;
+        throw error;
+      });
+  }
+
+  await mongoConnection;
+}
+
+// Pastikan database terhubung sebelum API diproses
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Root endpoint
 app.get("/", (req, res) => {
@@ -40,19 +66,19 @@ app.get("/", (req, res) => {
 // API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/contents", contentRoutes);
-app.use("/api/reviews", reviewRoutes);
-app.use("/api/favorites", favoriteRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => {
   res.json({
     server: "running",
     database:
-      mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+      mongoose.connection.readyState === 1
+        ? "connected"
+        : "disconnected",
   });
 });
 
-// Not found handler
+// Not found
 app.use((req, res) => {
   res.status(404).json({
     message: "API endpoint tidak ditemukan",
@@ -68,31 +94,5 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Connect MongoDB and start server
-async function startServer() {
-  try {
-    await mongoose.connect(process.env.MONGODB_URI);
-
-    console.log("================================");
-    console.log("MongoDB connected successfully");
-    console.log("Database:", mongoose.connection.name);
-    const collections = await mongoose.connection.db
-      .listCollections()
-      .toArray();
-
-    console.log(
-      "Collections:",
-      collections.map((collection) => collection.name),
-    );
-    console.log("================================");
-
-    app.listen(PORT, () => {
-      console.log(`Server berjalan di http://localhost:${PORT}`);
-    });
-  } catch (error) {
-    console.error("MongoDB connection error:", error.message);
-    process.exit(1);
-  }
-}
-
-startServer();
+// Export untuk Vercel
+export default app;
