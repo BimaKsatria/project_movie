@@ -12,15 +12,6 @@ dotenv.config();
 
 const app = express();
 
-// Validasi environment variables
-if (!process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET belum diatur");
-}
-
-if (!process.env.MONGODB_URI) {
-  throw new Error("MONGODB_URI belum diatur");
-}
-
 // Middleware
 app.use(cors());
 app.use(express.json());
@@ -31,6 +22,10 @@ let mongoConnection;
 async function connectDB() {
   if (mongoose.connection.readyState === 1) {
     return;
+  }
+
+  if (!process.env.MONGODB_URI) {
+    throw new Error("MONGODB_URI belum diatur");
   }
 
   if (!mongoConnection) {
@@ -45,16 +40,6 @@ async function connectDB() {
   await mongoConnection;
 }
 
-// Pastikan database terhubung sebelum API diproses
-app.use(async (req, res, next) => {
-  try {
-    await connectDB();
-    next();
-  } catch (error) {
-    next(error);
-  }
-});
-
 // Root endpoint
 app.get("/", (req, res) => {
   res.json({
@@ -63,11 +48,7 @@ app.get("/", (req, res) => {
   });
 });
 
-// API Routes
-app.use("/api/auth", authRoutes);
-app.use("/api/contents", contentRoutes);
-
-// Health check
+// Health check tanpa koneksi database
 app.get("/api/health", (req, res) => {
   res.json({
     server: "running",
@@ -77,6 +58,20 @@ app.get("/api/health", (req, res) => {
         : "disconnected",
   });
 });
+
+// Database middleware untuk endpoint API
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// API Routes
+app.use("/api/auth", authRoutes);
+app.use("/api/contents", contentRoutes);
 
 // Not found
 app.use((req, res) => {
@@ -94,5 +89,4 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Export untuk Vercel
 export default app;
