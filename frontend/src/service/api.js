@@ -1,7 +1,7 @@
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
+  import.meta.env.VITE_API_URL || "https://project-movie-ivory.vercel.app/"
+).replace(/\/+$/, "");
 
 export async function apiRequest(path, options = {}) {
   const token = localStorage.getItem("eh-token");
@@ -10,7 +10,10 @@ export async function apiRequest(path, options = {}) {
     ...options.headers,
   };
 
-  if (options.body && !(options.body instanceof FormData)) {
+  if (
+    options.body &&
+    !(options.body instanceof FormData)
+  ) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -18,14 +21,21 @@ export async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const response = await fetch(
+    `${API_BASE_URL}${path}`,
+    {
+      ...options,
+      headers,
+    }
+  );
+
+  const contentType = response.headers.get("content-type");
 
   const data = response.status === 204
     ? null
-    : await response.json().catch(() => ({}));
+    : contentType?.includes("application/json")
+      ? await response.json()
+      : await response.text();
 
   if (!response.ok) {
     if (response.status === 401 && token) {
@@ -35,7 +45,9 @@ export async function apiRequest(path, options = {}) {
     }
 
     throw new Error(
-      data?.message || `Request gagal (${response.status})`
+      data?.message ||
+      (typeof data === "string" && data) ||
+      `Request gagal (${response.status})`
     );
   }
 

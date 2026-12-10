@@ -34,19 +34,88 @@ const fallbackImage = film1;
 // =====================================================
 
 function normalizeContent(item) {
-  if (!item) return null;
+  if (!item || typeof item !== "object") return null;
+
+  const rawId = item._id || item.id;
+  const rawGenre = item.genre || item.genres;
 
   return {
     ...item,
-    id: item._id || item.id,
+    id: rawId ? String(rawId) : "",
     title: item.title || item.name || "Untitled",
-    image: item.image || item.fallback || fallbackImage,
-    duration: item.duration || "Duration unavailable",
-    genre: Array.isArray(item.genre)
-      ? item.genre.join(" • ")
-      : item.genre || "Uncategorized",
-    rating: item.rating ?? "N/A",
+    image:
+      item.image ||
+      item.imageUrl ||
+      item.poster ||
+      item.posterUrl ||
+      item.fallback ||
+      fallbackImage,
+    duration: item.duration || item.runtime || "Duration unavailable",
+    genre: Array.isArray(rawGenre)
+      ? rawGenre.join(" • ")
+      : rawGenre || "Uncategorized",
+    rating: item.rating ?? item.averageRating ?? "N/A",
   };
+}
+
+// Mendukung favorite dengan field content yang ter-populate maupun ID biasa.
+function getFavoriteContent(item) {
+  if (!item || typeof item !== "object") return null;
+
+  if (item.content && typeof item.content === "object") {
+    return item.content;
+  }
+
+  if (item.contentId && typeof item.contentId === "object") {
+    return item.contentId;
+  }
+
+  return null;
+}
+
+function getFavoriteContentId(item) {
+  const content = getFavoriteContent(item);
+  const id =
+    content?._id ||
+    content?.id ||
+    (typeof item?.contentId === "string" ? item.contentId : null) ||
+    (typeof item?.content === "string" ? item.content : null);
+
+  return id ? String(id) : "";
+}
+
+// Mengubah URL YouTube biasa/pendek menjadi URL embed untuk iframe.
+function getYoutubeEmbedUrl(url) {
+  if (!url) return "";
+
+  try {
+    const parsed = new URL(url);
+
+    if (parsed.hostname.includes("youtu.be")) {
+      return `https://www.youtube.com/embed/${parsed.pathname.slice(1)}`;
+    }
+
+    if (
+      parsed.hostname.includes("youtube.com") &&
+      parsed.pathname === "/watch"
+    ) {
+      const videoId = parsed.searchParams.get("v");
+      return videoId
+        ? `https://www.youtube.com/embed/${videoId}`
+        : url;
+    }
+
+    if (
+      parsed.hostname.includes("youtube.com") &&
+      parsed.pathname.startsWith("/embed/")
+    ) {
+      return url;
+    }
+
+    return url;
+  } catch {
+    return url;
+  }
 }
 
 // =====================================================
@@ -492,7 +561,9 @@ function Home() {
 
         if (active) {
           setContents(
-            getList(result, "contents").map(normalizeContent)
+            getList(result, "contents")
+              .map(normalizeContent)
+              .filter((item) => item?.id)
           );
         }
       } catch (err) {
@@ -615,13 +686,7 @@ function Detail() {
 
       setSaved(
         favorites.some(
-          (item) =>
-            String(
-              item.content?._id ||
-              item.contentId ||
-              item._id ||
-              item.id
-            ) === String(id)
+          (item) => getFavoriteContentId(item) === String(id)
         )
       );
     } catch (err) {
@@ -866,10 +931,7 @@ function Detail() {
               <iframe
                 width="100%"
                 height="315"
-                src={movie.trailer.replace(
-                  "watch?v=",
-                  "embed/"
-                )}
+                src={getYoutubeEmbedUrl(movie.trailer)}
                 title={`${movie.title} trailer`}
                 allowFullScreen
               />
@@ -941,9 +1003,11 @@ function Profile({ savedOnly = false }) {
 
           if (active) {
             setSaved(
-              favorites.map((item) =>
-                normalizeContent(item.content || item)
-              ).filter(Boolean)
+              favorites
+                .map((item) =>
+                  normalizeContent(getFavoriteContent(item) || item)
+                )
+                .filter((item) => item?.id)
             );
           }
         }
@@ -1086,7 +1150,9 @@ function Listing({ title }) {
 
         if (active) {
           setContents(
-            getList(result, "contents").map(normalizeContent)
+            getList(result, "contents")
+              .map(normalizeContent)
+              .filter((item) => item?.id)
           );
         }
       } catch (err) {
